@@ -23,6 +23,7 @@ from gradio_client.documentation import document
 from gradio.components.base import Component
 from gradio.data_classes import GradioModel
 from gradio.events import Events
+from gradio.security import ZipBombValidator, ZipBombError
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -260,6 +261,16 @@ class Dataframe(Component):
             )
         if isinstance(value, (str, pd.DataFrame)):
             if isinstance(value, str):
+                # Security fix for CVE-2024-10569: Validate against zip bombs
+                try:
+                    validator = ZipBombValidator()
+                    validator.validate(value)
+                except ZipBombError as e:
+                    raise ValueError(f"File validation failed: {str(e)}")
+                except FileNotFoundError:
+                    raise ValueError(f"File not found: {value}")
+
+                # Safe to read CSV after validation
                 value = pd.read_csv(value)  # type: ignore
             if len(value) == 0:
                 return DataframeData(
